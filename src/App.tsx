@@ -62,14 +62,17 @@ import { ExpensesView } from './components/ExpensesView';
 import { PartnersView } from './components/PartnersView';
 import { AccountingView } from './components/AccountingView';
 import { SettingsView } from './components/SettingsView';
+import { MoreView } from './components/MoreView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+
+const ADVANCED_MODE_STORAGE_KEY = 'mboutik_advanced_mode';
 
 function withTimeout<T>(promise: Promise<T>, ms = 15000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = window.setTimeout(() => {
       reject(
         new Error(
-          'Le serveur met trop de temps à répondre. Vérifiez votre connexion internet puis réessayez.',
+          'Connexion trop lente. Vérifiez votre réseau et réessayez.',
         ),
       );
     }, ms);
@@ -99,12 +102,12 @@ function extractReadableError(err: unknown): string {
     extracted.includes('Missing or insufficient permissions') ||
     extracted.includes('permission-denied')
   ) {
-    return "Autorisation Firestore en attente d'actualisation. Cliquez sur « Réessayer » ou reconnectez-vous.";
+    return 'Votre accès est en cours de mise à jour. Appuyez sur « Réessayer ».';
   }
   if (extracted.includes('offline') || extracted.includes('unavailable')) {
-    return 'Connexion au serveur impossible pour le moment. Vérifiez votre réseau et réessayez.';
+    return 'Pas de connexion internet. Vérifiez votre réseau et réessayez.';
   }
-  return extracted || 'Une erreur est survenue lors du chargement de votre compte.';
+  return extracted || 'Impossible de charger votre boutique.';
 }
 
 function MainApp() {
@@ -124,11 +127,43 @@ function MainApp() {
     createDemoSnapshot(),
   );
 
-  const [route, setRoute] = useState<AppRoute>('dashboard');
+  // Default screen is « Vendre » (pos)
+  const [route, setRoute] = useState<AppRoute>('pos');
+  const [partnersTab, setPartnersTab] = useState<'customers' | 'suppliers'>('customers');
+  const [advancedMode, setAdvancedMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ADVANCED_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [guidedFirstSale, setGuidedFirstSale] = useState(false);
+
   const [verificationSent, setVerificationSent] = useState(false);
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState('');
   const verifyingLockRef = useRef(false);
+
+  const handleToggleAdvancedMode = (next: boolean) => {
+    setAdvancedMode(next);
+    try {
+      window.localStorage.setItem(ADVANCED_MODE_STORAGE_KEY, next ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleNavigate = (
+    nextRoute: AppRoute,
+    options?: { partnersTab?: 'customers' | 'suppliers' },
+  ) => {
+    if (options?.partnersTab) {
+      setPartnersTab(options.partnersTab);
+    } else if (nextRoute === 'partners') {
+      setPartnersTab('customers');
+    }
+    setRoute(nextRoute);
+  };
 
   const refreshActiveShop = useCallback(
     async (uid: string, shopId: string) => {
@@ -164,7 +199,6 @@ function MainApp() {
           profile = await withTimeout(ensureUserProfile(user.uid, email, fallbackName));
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          // If the user just verified their email, Firestore may still have the old JWT without email_verified=true.
           if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
             await withTimeout(user.getIdToken(true));
             profile = await withTimeout(ensureUserProfile(user.uid, email, fallbackName));
@@ -241,7 +275,7 @@ function MainApp() {
           await bootstrapUser(refreshed, true);
         } else if (!silent) {
           setVerificationNotice(
-            "Votre adresse e-mail n'est pas encore confirmée. Ouvrez le lien reçu dans votre boîte mail (vérifiez aussi les spams), puis cliquez à nouveau.",
+            'Votre e-mail n’est pas encore validé. Ouvrez le lien reçu par mail puis réessayez.',
           );
         }
       } catch (err) {
@@ -258,7 +292,7 @@ function MainApp() {
     [bootstrapUser],
   );
 
-  // Auto-check email verification when the user returns to this tab or after clicking the link
+  // Auto-check email verification when the user returns to this tab
   useEffect(() => {
     if (!firebaseUser || firebaseUser.emailVerified || isDemoMode) return;
     const onFocus = () => {
@@ -283,7 +317,7 @@ function MainApp() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-2 border-[#0B1B36] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-slate-500">Initialisation de M&apos;Boutik...</p>
+          <p className="text-sm text-slate-500">Ouverture de M&apos;Boutik...</p>
         </div>
       </div>
     );
@@ -296,35 +330,34 @@ function MainApp() {
         onEnterDemo={() => {
           setDemoSnapshot(createDemoSnapshot());
           setIsDemoMode(true);
-          setRoute('dashboard');
+          setRoute('pos');
         }}
       />
     );
   }
 
-  // Email verification gate for newly registered email/password accounts
+  // Email verification gate
   if (firebaseUser && !firebaseUser.emailVerified && !isDemoMode) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-emerald-700">
             <MailCheck className="w-6 h-6 shrink-0" />
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Vérifiez votre adresse e-mail
+              Confirmez votre e-mail
             </h2>
           </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Pour sécuriser votre boutique, confirmez votre adresse{' '}
-            <strong>{firebaseUser.email}</strong> via le lien envoyé dans votre boîte de
-            réception (vérifiez également vos courriers indésirables).
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Cliquez sur le lien envoyé à <strong>{firebaseUser.email}</strong> (pensez à
+            vérifier les spams).
           </p>
           {verificationSent && (
-            <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
-              Un nouvel e-mail de vérification a été envoyé.
+            <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+              Nouveau message envoyé.
             </p>
           )}
           {verificationNotice && (
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed">
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
               {verificationNotice}
             </p>
           )}
@@ -333,10 +366,10 @@ function MainApp() {
               type="button"
               disabled={checkingVerification}
               onClick={() => void checkEmailVerification(false)}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0B1B36] text-white text-xs font-semibold hover:bg-[#142D54] disabled:opacity-60"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0B1B36] text-white text-sm font-semibold hover:bg-[#142D54] disabled:opacity-60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${checkingVerification ? 'animate-spin' : ''}`} />
-              {checkingVerification ? 'Vérification...' : "J'ai vérifié, continuer"}
+              <RefreshCw className={`w-4 h-4 ${checkingVerification ? 'animate-spin' : ''}`} />
+              {checkingVerification ? 'Vérification...' : "J'ai confirmé, continuer"}
             </button>
             <button
               type="button"
@@ -349,14 +382,14 @@ function MainApp() {
                   setVerificationNotice(extractReadableError(err));
                 }
               }}
-              className="w-full py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="w-full min-h-[44px] py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Renvoyer l&apos;e-mail de vérification
+              Renvoyer l&apos;e-mail
             </button>
             <button
               type="button"
               onClick={() => logOut()}
-              className="w-full py-2 text-xs text-slate-500 hover:text-slate-900"
+              className="w-full py-2 text-sm text-slate-500 hover:text-slate-900"
             >
               Se déconnecter
             </button>
@@ -366,19 +399,19 @@ function MainApp() {
     );
   }
 
-  // Error recovery gate (never trap the user on an infinite loading spinner)
+  // Error recovery gate
   if (!isDemoMode && !loadingData && (bootstrapError || (!userProfile && !activeData))) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-red-600">
             <AlertTriangle className="w-6 h-6 shrink-0" />
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Impossible de charger votre compte
+              Impossible d&apos;ouvrir votre boutique
             </h2>
           </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            {bootstrapError || 'La session n’a pas pu être initialisée correctement.'}
+          <p className="text-sm text-slate-600 leading-relaxed">
+            {bootstrapError || 'Votre session n’a pas pu démarrer.'}
           </p>
           <div className="flex flex-col gap-2">
             <button
@@ -387,17 +420,17 @@ function MainApp() {
                 const target = auth.currentUser || firebaseUser;
                 if (target) void bootstrapUser(target, true);
               }}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0B1B36] text-white text-xs font-semibold hover:bg-[#142D54]"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0B1B36] text-white text-sm font-semibold hover:bg-[#142D54]"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-4 h-4" />
               Réessayer
             </button>
             <button
               type="button"
               onClick={() => logOut()}
-              className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               Se déconnecter
             </button>
           </div>
@@ -406,7 +439,7 @@ function MainApp() {
     );
   }
 
-  // Shop onboarding (when authenticated user has no shop yet or requested a new one)
+  // Guided Onboarding (Shop name -> 5 starter products -> First sale in POS)
   if (!isDemoMode && userProfile && (!snapshot || showCreateShopModal)) {
     return (
       <ShopOnboarding
@@ -415,17 +448,33 @@ function MainApp() {
         canCancel={Boolean(snapshot)}
         onCancel={() => setShowCreateShopModal(false)}
         onSignOut={() => logOut()}
-        onCreateShop={async (input) => {
+        onCreateShopWithStarter={async (shopInput, starterProducts) => {
           const shopId = await createShop({
             ownerUid: userProfile.uid,
             ownerEmail: userProfile.email,
             ownerName: userProfile.displayName,
-            ...input,
+            ...shopInput,
           });
+          const actorInfo = { uid: userProfile.uid, name: userProfile.displayName };
+          for (const item of starterProducts) {
+            await createProduct(shopId, actorInfo, {
+              name: item.name,
+              sku: '',
+              category: 'Général',
+              unit: 'pièce',
+              purchasePrice: 0,
+              salePrice: item.salePrice,
+              stockQty: item.stockQty,
+              alertThreshold: 5,
+              isActive: true,
+            });
+          }
           const refs = await listUserShopRefs(userProfile.uid);
           setUserShops(refs);
           setUserProfile((prev) => (prev ? { ...prev, activeShopId: shopId } : prev));
           setShowCreateShopModal(false);
+          setGuidedFirstSale(true);
+          setRoute('pos');
           await refreshActiveShop(userProfile.uid, shopId);
         }}
         onAcceptInvite={async (invite) => {
@@ -438,6 +487,7 @@ function MainApp() {
           setPendingInvites(invites);
           setUserProfile((prev) => (prev ? { ...prev, activeShopId: invite.shopId } : prev));
           setShowCreateShopModal(false);
+          setRoute('pos');
           await refreshActiveShop(userProfile.uid, invite.shopId);
         }}
       />
@@ -449,17 +499,29 @@ function MainApp() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-2 border-[#0B1B36] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-slate-500">Chargement de votre boutique...</p>
+          <p className="text-sm text-slate-500">Chargement de votre boutique...</p>
         </div>
       </div>
     );
   }
 
-  const { shop, member, members, invites, products, stockMovements, customers, suppliers, sales, purchases, expenses, debtPayments, auditLogs } =
-    activeData;
+  const {
+    shop,
+    member,
+    members,
+    invites,
+    products,
+    stockMovements,
+    customers,
+    suppliers,
+    sales,
+    purchases,
+    expenses,
+    debtPayments,
+    auditLogs,
+  } = activeData;
   const actor = { uid: member.uid, name: member.displayName };
 
-  // Handlers supporting both real Firestore and isolated Demo Mode
   const reloadShop = async () => {
     if (!isDemoMode && firebaseUser) {
       await refreshActiveShop(firebaseUser.uid, shop.id);
@@ -469,34 +531,23 @@ function MainApp() {
   return (
     <AppShell
       route={route}
-      onNavigate={setRoute}
+      onNavigate={(r) => handleNavigate(r)}
       shop={shop}
       member={member}
+      products={products}
       userShops={userShops}
       isDemoMode={isDemoMode}
       onSwitchShop={async (shopId) => {
         if (!firebaseUser) return;
         await setActiveShopId(firebaseUser.uid, shopId);
         await refreshActiveShop(firebaseUser.uid, shopId);
-        setRoute('dashboard');
+        setRoute('pos');
       }}
       onCreateNewShop={() => setShowCreateShopModal(true)}
       onResetDemo={() => setDemoSnapshot(createDemoSnapshot())}
       onExitDemo={() => setIsDemoMode(false)}
       onSignOut={() => logOut()}
     >
-      {route === 'dashboard' && (
-        <DashboardView
-          member={member}
-          products={products}
-          sales={sales}
-          expenses={expenses}
-          customers={customers}
-          suppliers={suppliers}
-          onNavigate={setRoute}
-        />
-      )}
-
       {route === 'pos' && (
         <PosView
           shop={shop}
@@ -504,6 +555,36 @@ function MainApp() {
           products={products}
           customers={customers}
           sales={sales}
+          guidedFirstSale={guidedFirstSale}
+          onDismissGuidedFirstSale={() => setGuidedFirstSale(false)}
+          onGoToProducts={() => setRoute('products')}
+          onQuickCreateCustomer={async (custName) => {
+            if (!isDemoMode) {
+              return createCustomer(shop.id, {
+                name: custName,
+                phone: '',
+                address: '',
+                notes: '',
+              });
+            }
+            const now = new Date().toISOString();
+            const created = {
+              id: generateSafeId('cli'),
+              name: custName,
+              phone: '',
+              address: '',
+              notes: '',
+              creditBalance: 0,
+              totalSpent: 0,
+              createdAt: now,
+              updatedAt: now,
+            };
+            setDemoSnapshot((prev) => ({
+              ...prev,
+              customers: [created, ...prev.customers],
+            }));
+            return created;
+          }}
           onExecuteSale={async (payload) => {
             if (!isDemoMode) {
               const sale = await executeSaleTransaction({
@@ -518,7 +599,6 @@ function MainApp() {
               await reloadShop();
               return sale;
             }
-            // Demo mode atomic simulation
             const existing = demoSnapshot.sales.find(
               (s) => s.idempotencyKey === payload.idempotencyKey,
             );
@@ -604,23 +684,42 @@ function MainApp() {
               createdAt: now,
             };
 
-            const nextCustomers = demoSnapshot.customers.map((c) =>
-              c.id === payload.customerId
-                ? {
-                    ...c,
-                    creditBalance: c.creditBalance + creditAmount,
-                    totalSpent: c.totalSpent + totalAmount,
-                  }
-                : c,
-            );
-
-            setDemoSnapshot((prev) => ({
-              ...prev,
-              products: nextProducts,
-              stockMovements: newMovs,
-              customers: nextCustomers,
-              sales: [sale, ...prev.sales],
-            }));
+            setDemoSnapshot((prev) => {
+              const existsInPrev = prev.customers.some((c) => c.id === payload.customerId);
+              const nextCustomers = payload.customerId
+                ? existsInPrev
+                  ? prev.customers.map((c) =>
+                      c.id === payload.customerId
+                        ? {
+                            ...c,
+                            creditBalance: c.creditBalance + creditAmount,
+                            totalSpent: c.totalSpent + totalAmount,
+                          }
+                        : c,
+                    )
+                  : [
+                      {
+                        id: payload.customerId,
+                        name: payload.customerName,
+                        phone: '',
+                        address: '',
+                        notes: '',
+                        creditBalance: creditAmount,
+                        totalSpent: totalAmount,
+                        createdAt: now,
+                        updatedAt: now,
+                      },
+                      ...prev.customers,
+                    ]
+                : prev.customers;
+              return {
+                ...prev,
+                products: nextProducts,
+                stockMovements: newMovs,
+                customers: nextCustomers,
+                sales: [sale, ...prev.sales],
+              };
+            });
             return sale;
           }}
           onCancelSale={async (saleId, reason) => {
@@ -684,6 +783,7 @@ function MainApp() {
           member={member}
           products={products}
           movements={stockMovements}
+          advancedMode={advancedMode}
           onCreateProduct={async (input) => {
             if (!isDemoMode) {
               await createProduct(shop.id, actor, input);
@@ -769,6 +869,184 @@ function MainApp() {
               ],
             }));
           }}
+        />
+      )}
+
+      {route === 'partners' && (
+        <PartnersView
+          key={partnersTab}
+          member={member}
+          customers={customers}
+          suppliers={suppliers}
+          sales={sales}
+          purchases={purchases}
+          debtPayments={debtPayments}
+          advancedMode={advancedMode}
+          initialTab={partnersTab}
+          onCreateCustomer={async (input) => {
+            if (!isDemoMode) {
+              await createCustomer(shop.id, input);
+              await reloadShop();
+              return;
+            }
+            const now = new Date().toISOString();
+            setDemoSnapshot((prev) => ({
+              ...prev,
+              customers: [
+                {
+                  id: generateSafeId('cli'),
+                  ...input,
+                  creditBalance: 0,
+                  totalSpent: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+                ...prev.customers,
+              ],
+            }));
+          }}
+          onUpdateCustomer={async (id, input) => {
+            if (!isDemoMode) {
+              await updateCustomer(shop.id, id, input);
+              await reloadShop();
+              return;
+            }
+            setDemoSnapshot((prev) => ({
+              ...prev,
+              customers: prev.customers.map((c) => (c.id === id ? { ...c, ...input } : c)),
+            }));
+          }}
+          onCreateSupplier={async (input) => {
+            if (!isDemoMode) {
+              await createSupplier(shop.id, input);
+              await reloadShop();
+              return;
+            }
+            const now = new Date().toISOString();
+            setDemoSnapshot((prev) => ({
+              ...prev,
+              suppliers: [
+                {
+                  id: generateSafeId('frn'),
+                  ...input,
+                  debtBalance: 0,
+                  totalPurchased: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+                ...prev.suppliers,
+              ],
+            }));
+          }}
+          onUpdateSupplier={async (id, input) => {
+            if (!isDemoMode) {
+              await updateSupplier(shop.id, id, input);
+              await reloadShop();
+              return;
+            }
+            setDemoSnapshot((prev) => ({
+              ...prev,
+              suppliers: prev.suppliers.map((s) => (s.id === id ? { ...s, ...input } : s)),
+            }));
+          }}
+          onRecordDebtPayment={async (params) => {
+            if (!isDemoMode) {
+              await recordDebtPaymentTransaction({ shopId: shop.id, ...params, actor });
+              await reloadShop();
+              return;
+            }
+            const now = new Date().toISOString();
+            const amt = clampNonNegative(params.amount);
+            if (params.partyType === 'customer') {
+              const target = demoSnapshot.customers.find((c) => c.id === params.partyId);
+              if (!target) return;
+              const paid = Math.min(target.creditBalance, amt);
+              setDemoSnapshot((prev) => ({
+                ...prev,
+                customers: prev.customers.map((c) =>
+                  c.id === target.id ? { ...c, creditBalance: c.creditBalance - paid } : c,
+                ),
+                debtPayments: [
+                  {
+                    id: generateSafeId('pay'),
+                    partyType: 'customer',
+                    partyId: target.id,
+                    partyName: target.name,
+                    amount: paid,
+                    paymentMethod: params.paymentMethod,
+                    note: params.note,
+                    actorUid: actor.uid,
+                    actorName: actor.name,
+                    createdAt: now,
+                  },
+                  ...prev.debtPayments,
+                ],
+              }));
+            } else {
+              const target = demoSnapshot.suppliers.find((s) => s.id === params.partyId);
+              if (!target) return;
+              const paid = Math.min(target.debtBalance, amt);
+              setDemoSnapshot((prev) => ({
+                ...prev,
+                suppliers: prev.suppliers.map((s) =>
+                  s.id === target.id ? { ...s, debtBalance: s.debtBalance - paid } : s,
+                ),
+                debtPayments: [
+                  {
+                    id: generateSafeId('pay'),
+                    partyType: 'supplier',
+                    partyId: target.id,
+                    partyName: target.name,
+                    amount: paid,
+                    paymentMethod: params.paymentMethod,
+                    note: params.note,
+                    actorUid: actor.uid,
+                    actorName: actor.name,
+                    createdAt: now,
+                  },
+                  ...prev.debtPayments,
+                ],
+              }));
+            }
+          }}
+        />
+      )}
+
+      {route === 'more' && (
+        <MoreView
+          shop={shop}
+          member={member}
+          userShops={userShops}
+          sales={sales}
+          expenses={expenses}
+          customers={customers}
+          suppliers={suppliers}
+          advancedMode={advancedMode}
+          isDemoMode={isDemoMode}
+          onToggleAdvancedMode={handleToggleAdvancedMode}
+          onNavigate={handleNavigate}
+          onSwitchShop={async (shopId) => {
+            if (!firebaseUser) return;
+            await setActiveShopId(firebaseUser.uid, shopId);
+            await refreshActiveShop(firebaseUser.uid, shopId);
+            setRoute('pos');
+          }}
+          onCreateNewShop={() => setShowCreateShopModal(true)}
+          onExitDemo={() => setIsDemoMode(false)}
+          onSignOut={() => logOut()}
+        />
+      )}
+
+      {route === 'dashboard' && (
+        <DashboardView
+          member={member}
+          products={products}
+          sales={sales}
+          expenses={expenses}
+          customers={customers}
+          suppliers={suppliers}
+          advancedMode={advancedMode}
+          onNavigate={(r) => handleNavigate(r)}
         />
       )}
 
@@ -868,129 +1146,6 @@ function MainApp() {
         />
       )}
 
-      {route === 'partners' && (
-        <PartnersView
-          member={member}
-          customers={customers}
-          suppliers={suppliers}
-          sales={sales}
-          purchases={purchases}
-          debtPayments={debtPayments}
-          onCreateCustomer={async (input) => {
-            if (!isDemoMode) {
-              await createCustomer(shop.id, input);
-              await reloadShop();
-              return;
-            }
-            const now = new Date().toISOString();
-            setDemoSnapshot((prev) => ({
-              ...prev,
-              customers: [
-                { id: generateSafeId('cli'), ...input, creditBalance: 0, totalSpent: 0, createdAt: now, updatedAt: now },
-                ...prev.customers,
-              ],
-            }));
-          }}
-          onUpdateCustomer={async (id, input) => {
-            if (!isDemoMode) {
-              await updateCustomer(shop.id, id, input);
-              await reloadShop();
-              return;
-            }
-            setDemoSnapshot((prev) => ({
-              ...prev,
-              customers: prev.customers.map((c) => (c.id === id ? { ...c, ...input } : c)),
-            }));
-          }}
-          onCreateSupplier={async (input) => {
-            if (!isDemoMode) {
-              await createSupplier(shop.id, input);
-              await reloadShop();
-              return;
-            }
-            const now = new Date().toISOString();
-            setDemoSnapshot((prev) => ({
-              ...prev,
-              suppliers: [
-                { id: generateSafeId('frn'), ...input, debtBalance: 0, totalPurchased: 0, createdAt: now, updatedAt: now },
-                ...prev.suppliers,
-              ],
-            }));
-          }}
-          onUpdateSupplier={async (id, input) => {
-            if (!isDemoMode) {
-              await updateSupplier(shop.id, id, input);
-              await reloadShop();
-              return;
-            }
-            setDemoSnapshot((prev) => ({
-              ...prev,
-              suppliers: prev.suppliers.map((s) => (s.id === id ? { ...s, ...input } : s)),
-            }));
-          }}
-          onRecordDebtPayment={async (params) => {
-            if (!isDemoMode) {
-              await recordDebtPaymentTransaction({ shopId: shop.id, ...params, actor });
-              await reloadShop();
-              return;
-            }
-            const now = new Date().toISOString();
-            const amt = clampNonNegative(params.amount);
-            if (params.partyType === 'customer') {
-              const target = demoSnapshot.customers.find((c) => c.id === params.partyId);
-              if (!target) return;
-              const paid = Math.min(target.creditBalance, amt);
-              setDemoSnapshot((prev) => ({
-                ...prev,
-                customers: prev.customers.map((c) =>
-                  c.id === target.id ? { ...c, creditBalance: c.creditBalance - paid } : c,
-                ),
-                debtPayments: [
-                  {
-                    id: generateSafeId('pay'),
-                    partyType: 'customer',
-                    partyId: target.id,
-                    partyName: target.name,
-                    amount: paid,
-                    paymentMethod: params.paymentMethod,
-                    note: params.note,
-                    actorUid: actor.uid,
-                    actorName: actor.name,
-                    createdAt: now,
-                  },
-                  ...prev.debtPayments,
-                ],
-              }));
-            } else {
-              const target = demoSnapshot.suppliers.find((s) => s.id === params.partyId);
-              if (!target) return;
-              const paid = Math.min(target.debtBalance, amt);
-              setDemoSnapshot((prev) => ({
-                ...prev,
-                suppliers: prev.suppliers.map((s) =>
-                  s.id === target.id ? { ...s, debtBalance: s.debtBalance - paid } : s,
-                ),
-                debtPayments: [
-                  {
-                    id: generateSafeId('pay'),
-                    partyType: 'supplier',
-                    partyId: target.id,
-                    partyName: target.name,
-                    amount: paid,
-                    paymentMethod: params.paymentMethod,
-                    note: params.note,
-                    actorUid: actor.uid,
-                    actorName: actor.name,
-                    createdAt: now,
-                  },
-                  ...prev.debtPayments,
-                ],
-              }));
-            }
-          }}
-        />
-      )}
-
       {route === 'accounting' && (
         <AccountingView
           shop={shop}
@@ -1012,6 +1167,7 @@ function MainApp() {
           invites={invites}
           auditLogs={auditLogs}
           isDemoMode={isDemoMode}
+          advancedMode={advancedMode}
           onUpdateShop={async (updates) => {
             if (!isDemoMode) {
               await updateShopProfile(shop.id, updates);

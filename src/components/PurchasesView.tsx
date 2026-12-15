@@ -355,11 +355,11 @@ export function PurchasesView({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4 font-semibold">Réf. & Date</th>
+                <th className="py-3 px-4 font-semibold">Bon & Date</th>
                 <th className="py-3 px-4 font-semibold">Fournisseur</th>
-                <th className="py-3 px-4 font-semibold text-right">Total (+frais)</th>
-                <th className="py-3 px-4 font-semibold text-right">Payé</th>
-                <th className="py-3 px-4 font-semibold text-right">Reste dû</th>
+                <th className="py-3 px-4 font-semibold text-right">Total</th>
+                <th className="py-3 px-4 font-semibold text-right">Déjà payé</th>
+                <th className="py-3 px-4 font-semibold text-right">Vous devez</th>
                 <th className="py-3 px-4 font-semibold">Statut</th>
               </tr>
             </thead>

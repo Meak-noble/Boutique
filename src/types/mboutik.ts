@@ -13,10 +13,10 @@ export interface MemberPermissions {
 }
 
 export const ROLE_LABELS: Record<MemberRole, string> = {
-  owner: 'Propriétaire',
-  manager: 'Gérant(e)',
-  cashier: 'Caissier(ère)',
-  stock_clerk: 'Magasinier',
+  owner: 'Patron',
+  manager: 'Gérant',
+  cashier: 'Caissier',
+  stock_clerk: 'Gérant',
 };
 
 export const DEFAULT_PERMISSIONS_BY_ROLE: Record<MemberRole, MemberPermissions> = {
@@ -396,11 +396,12 @@ export interface AuditLog {
 }
 
 export type AppRoute =
-  | 'dashboard'
   | 'pos'
   | 'products'
+  | 'partners'
+  | 'more'
+  | 'dashboard'
   | 'purchases'
   | 'expenses'
-  | 'partners'
   | 'accounting'
   | 'settings';

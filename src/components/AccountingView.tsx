@@ -394,20 +394,20 @@ export function AccountingView({
 
             <div className="pt-4 grid grid-cols-3 gap-3 text-center">
               <div className="border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">Valeur stock</p>
-                <p className="font-mono text-xs font-bold text-slate-900 mt-1 tabular-nums">
+                <p className="text-xs text-slate-500">Valeur du stock</p>
+                <p className="font-mono text-sm font-bold text-slate-900 mt-1 tabular-nums">
                   {formatFCFA(summary.stockValuation)}
                 </p>
               </div>
               <div className="border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">Créances clients</p>
-                <p className="font-mono text-xs font-bold text-emerald-700 mt-1 tabular-nums">
+                <p className="text-xs text-slate-500">Les clients vous doivent</p>
+                <p className="font-mono text-sm font-bold text-emerald-700 mt-1 tabular-nums">
                   {formatFCFA(summary.totalReceivables)}
                 </p>
               </div>
               <div className="border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">Dettes fournisseurs</p>
-                <p className="font-mono text-xs font-bold text-amber-700 mt-1 tabular-nums">
+                <p className="text-xs text-slate-500">Vous devez aux fournisseurs</p>
+                <p className="font-mono text-sm font-bold text-amber-700 mt-1 tabular-nums">
                   {formatFCFA(summary.totalPayables)}
                 </p>
               </div>

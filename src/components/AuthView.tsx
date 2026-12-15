@@ -38,33 +38,33 @@ export function AuthView({ onEnterDemo }: AuthViewProps) {
   const mapAuthError = (err: unknown): string => {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('auth/operation-not-allowed')) {
-      return "La connexion par e-mail/mot de passe n'est pas encore activée dans Firebase Console (Authentication > Sign-in method). Utilisez « Continuer avec Google » ou activez le fournisseur E-mail/Mot de passe.";
+      return 'Connexion par e-mail non activée. Utilisez le bouton « Continuer avec Google ».';
     }
     if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password')) {
       return 'E-mail ou mot de passe incorrect.';
     }
     if (msg.includes('auth/user-not-found')) {
-      return 'Aucun compte trouvé avec cette adresse e-mail.';
+      return 'Aucun compte trouvé avec cet e-mail.';
     }
     if (msg.includes('auth/email-already-in-use')) {
-      return 'Cette adresse e-mail est déjà utilisée par un compte.';
+      return 'Cet e-mail a déjà un compte.';
     }
     if (msg.includes('auth/weak-password')) {
-      return 'Le mot de passe doit contenir au moins 6 caractères.';
+      return 'Mot de passe trop court (6 caractères minimum).';
     }
     if (msg.includes('auth/unauthorized-domain')) {
-      return "Ce domaine n'est pas encore autorisé dans Firebase Console (Authentication > Settings > Authorized domains). Ajoutez votre domaine Vercel puis réessayez.";
+      return 'Ce site doit être autorisé dans les réglages de connexion.';
     }
     if (msg.includes('auth/network-request-failed')) {
-      return 'Connexion réseau impossible. Vérifiez votre connexion internet et réessayez.';
+      return 'Pas de connexion internet. Réessayez.';
     }
     if (msg.includes('auth/too-many-requests')) {
-      return 'Trop de tentatives. Patientez quelques instants avant de réessayer.';
+      return 'Trop d’essais. Attendez un instant et réessayez.';
     }
     if (msg.includes('auth/popup-closed-by-user')) {
-      return 'La fenêtre de connexion Google a été fermée avant la fin.';
+      return 'Connexion Google annulée.';
     }
-    return msg;
+    return 'Impossible de vous connecter pour le moment.';
   };
 
   const handleGoogle = async () => {

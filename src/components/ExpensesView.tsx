@@ -120,13 +120,13 @@ export function ExpensesView({
           </div>
         )}
 
-        <div className="space-y-3 text-xs">
+        <div className="space-y-3 text-sm">
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Catégorie *</label>
+            <label className="block font-medium text-slate-700 mb-1">Type de dépense *</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              className="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white"
             >
               {shop.expenseCategories.map((c) => (
                 <option key={c} value={c}>
