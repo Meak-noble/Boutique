@@ -15,10 +15,16 @@ export function toIsoString(value: unknown): string {
   if (!value) return new Date().toISOString();
   if (typeof value === 'string') return value;
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === 'object' && value !== null && 'toDate' in value) {
-    const fn = (value as { toDate?: () => Date }).toDate;
-    if (typeof fn === 'function') {
-      return fn().toISOString();
+  if (typeof value === 'object' && value !== null) {
+    const ts = value as { toDate?: () => Date; toMillis?: () => number; seconds?: number };
+    if (typeof ts.toDate === 'function') {
+      return ts.toDate().toISOString();
+    }
+    if (typeof ts.toMillis === 'function') {
+      return new Date(ts.toMillis()).toISOString();
+    }
+    if (typeof ts.seconds === 'number') {
+      return new Date(ts.seconds * 1000).toISOString();
     }
   }
   return new Date().toISOString();

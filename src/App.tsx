@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { MailCheck, RefreshCw } from 'lucide-react';
+import { AlertTriangle, LogOut, MailCheck, RefreshCw, RotateCcw } from 'lucide-react';
 import { auth, logOut, resendVerificationEmail } from './lib/firebase';
 import {
   acceptShopInvite,
@@ -64,6 +64,49 @@ import { AccountingView } from './components/AccountingView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
+function withTimeout<T>(promise: Promise<T>, ms = 15000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(
+        new Error(
+          'Le serveur met trop de temps à répondre. Vérifiez votre connexion internet puis réessayez.',
+        ),
+      );
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function extractReadableError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  let extracted = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed?.error) extracted = parsed.error;
+  } catch {
+    // Keep raw string
+  }
+  if (
+    extracted.includes('Missing or insufficient permissions') ||
+    extracted.includes('permission-denied')
+  ) {
+    return "Autorisation Firestore en attente d'actualisation. Cliquez sur « Réessayer » ou reconnectez-vous.";
+  }
+  if (extracted.includes('offline') || extracted.includes('unavailable')) {
+    return 'Connexion au serveur impossible pour le moment. Vérifiez votre réseau et réessayez.';
+  }
+  return extracted || 'Une erreur est survenue lors du chargement de votre compte.';
+}
+
 function MainApp() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -72,6 +115,7 @@ function MainApp() {
   const [pendingInvites, setPendingInvites] = useState<ShopInvite[]>([]);
   const [snapshot, setSnapshot] = useState<ShopSnapshotData | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [bootstrapError, setBootstrapError] = useState('');
   const [showCreateShopModal, setShowCreateShopModal] = useState(false);
 
   // Demo mode state (strictly isolated from Firestore real data)
@@ -82,13 +126,19 @@ function MainApp() {
 
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [verificationSent, setVerificationSent] = useState(false);
+  const [checkingVerification, setCheckingVerification] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState('');
+  const verifyingLockRef = useRef(false);
 
   const refreshActiveShop = useCallback(
     async (uid: string, shopId: string) => {
       setLoadingData(true);
+      setBootstrapError('');
       try {
-        const snap = await loadShopSnapshot(shopId, uid);
+        const snap = await withTimeout(loadShopSnapshot(shopId, uid));
         setSnapshot(snap);
+      } catch (err) {
+        setBootstrapError(extractReadableError(err));
       } finally {
         setLoadingData(false);
       }
@@ -97,22 +147,39 @@ function MainApp() {
   );
 
   const bootstrapUser = useCallback(
-    async (user: User) => {
+    async (user: User, forceTokenRefresh = false) => {
       if (!user.emailVerified) return;
       setLoadingData(true);
+      setBootstrapError('');
       try {
+        if (forceTokenRefresh) {
+          await withTimeout(user.getIdToken(true));
+        }
+
         const email = user.email || '';
-        const profile = await ensureUserProfile(
-          user.uid,
-          email,
-          user.displayName || email.split('@')[0] || 'Commerçant',
-        );
+        const fallbackName = user.displayName || email.split('@')[0] || 'Commerçant';
+
+        let profile: UserProfile;
+        try {
+          profile = await withTimeout(ensureUserProfile(user.uid, email, fallbackName));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          // If the user just verified their email, Firestore may still have the old JWT without email_verified=true.
+          if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+            await withTimeout(user.getIdToken(true));
+            profile = await withTimeout(ensureUserProfile(user.uid, email, fallbackName));
+          } else {
+            throw err;
+          }
+        }
         setUserProfile(profile);
 
-        const [refs, invites] = await Promise.all([
-          listUserShopRefs(user.uid),
-          email ? listPendingInvitesForEmail(email) : Promise.resolve([]),
-        ]);
+        const [refs, invites] = await withTimeout(
+          Promise.all([
+            listUserShopRefs(user.uid),
+            email ? listPendingInvitesForEmail(email).catch(() => []) : Promise.resolve([]),
+          ]),
+        );
         setUserShops(refs);
         setPendingInvites(invites);
 
@@ -121,11 +188,13 @@ function MainApp() {
           refs[0]?.shopId;
 
         if (targetShopId) {
-          const snap = await loadShopSnapshot(targetShopId, user.uid);
+          const snap = await withTimeout(loadShopSnapshot(targetShopId, user.uid));
           setSnapshot(snap);
         } else {
           setSnapshot(null);
         }
+      } catch (err) {
+        setBootstrapError(extractReadableError(err));
       } finally {
         setLoadingData(false);
       }
@@ -137,17 +206,73 @@ function MainApp() {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setFirebaseUser(u);
       setAuthReady(true);
+      setBootstrapError('');
       if (u && u.emailVerified) {
         setIsDemoMode(false);
+        setVerificationNotice('');
         await bootstrapUser(u);
       } else {
         setUserProfile(null);
         setUserShops([]);
+        setPendingInvites([]);
         setSnapshot(null);
+        setLoadingData(false);
       }
     });
     return unsub;
   }, [bootstrapUser]);
+
+  const checkEmailVerification = useCallback(
+    async (silent = false) => {
+      const current = auth.currentUser;
+      if (!current || verifyingLockRef.current) return;
+      verifyingLockRef.current = true;
+      if (!silent) {
+        setCheckingVerification(true);
+        setVerificationNotice('');
+      }
+      try {
+        await current.reload();
+        const refreshed = auth.currentUser;
+        if (refreshed?.emailVerified) {
+          await refreshed.getIdToken(true);
+          setFirebaseUser(refreshed);
+          setVerificationNotice('');
+          await bootstrapUser(refreshed, true);
+        } else if (!silent) {
+          setVerificationNotice(
+            "Votre adresse e-mail n'est pas encore confirmée. Ouvrez le lien reçu dans votre boîte mail (vérifiez aussi les spams), puis cliquez à nouveau.",
+          );
+        }
+      } catch (err) {
+        if (!silent) {
+          setVerificationNotice(extractReadableError(err));
+        }
+      } finally {
+        verifyingLockRef.current = false;
+        if (!silent) {
+          setCheckingVerification(false);
+        }
+      }
+    },
+    [bootstrapUser],
+  );
+
+  // Auto-check email verification when the user returns to this tab or after clicking the link
+  useEffect(() => {
+    if (!firebaseUser || firebaseUser.emailVerified || isDemoMode) return;
+    const onFocus = () => {
+      void checkEmailVerification(true);
+    };
+    window.addEventListener('focus', onFocus);
+    const interval = window.setInterval(() => {
+      void checkEmailVerification(true);
+    }, 4500);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(interval);
+    };
+  }, [firebaseUser, isDemoMode, checkEmailVerification]);
 
   // Active dataset (either isolated Demo or authenticated Firestore Shop)
   const activeData = isDemoMode ? demoSnapshot : snapshot;
@@ -191,33 +316,38 @@ function MainApp() {
           <p className="text-xs text-slate-600 leading-relaxed">
             Pour sécuriser votre boutique, confirmez votre adresse{' '}
             <strong>{firebaseUser.email}</strong> via le lien envoyé dans votre boîte de
-            réception.
+            réception (vérifiez également vos courriers indésirables).
           </p>
           {verificationSent && (
             <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
               Un nouvel e-mail de vérification a été envoyé.
             </p>
           )}
+          {verificationNotice && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed">
+              {verificationNotice}
+            </p>
+          )}
           <div className="flex flex-col gap-2">
             <button
               type="button"
-              onClick={async () => {
-                await firebaseUser.reload();
-                if (auth.currentUser?.emailVerified) {
-                  setFirebaseUser({ ...auth.currentUser } as User);
-                  await bootstrapUser(auth.currentUser);
-                }
-              }}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0B1B36] text-white text-xs font-semibold hover:bg-[#142D54]"
+              disabled={checkingVerification}
+              onClick={() => void checkEmailVerification(false)}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0B1B36] text-white text-xs font-semibold hover:bg-[#142D54] disabled:opacity-60"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              J&apos;ai vérifié, continuer
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingVerification ? 'animate-spin' : ''}`} />
+              {checkingVerification ? 'Vérification...' : "J'ai vérifié, continuer"}
             </button>
             <button
               type="button"
               onClick={async () => {
-                await resendVerificationEmail();
-                setVerificationSent(true);
+                setVerificationNotice('');
+                try {
+                  await resendVerificationEmail();
+                  setVerificationSent(true);
+                } catch (err) {
+                  setVerificationNotice(extractReadableError(err));
+                }
               }}
               className="w-full py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
@@ -228,6 +358,46 @@ function MainApp() {
               onClick={() => logOut()}
               className="w-full py-2 text-xs text-slate-500 hover:text-slate-900"
             >
+              Se déconnecter
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Error recovery gate (never trap the user on an infinite loading spinner)
+  if (!isDemoMode && !loadingData && (bootstrapError || (!userProfile && !activeData))) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2.5 text-red-600">
+            <AlertTriangle className="w-6 h-6 shrink-0" />
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Impossible de charger votre compte
+            </h2>
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {bootstrapError || 'La session n’a pas pu être initialisée correctement.'}
+          </p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const target = auth.currentUser || firebaseUser;
+                if (target) void bootstrapUser(target, true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#0B1B36] text-white text-xs font-semibold hover:bg-[#142D54]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Réessayer
+            </button>
+            <button
+              type="button"
+              onClick={() => logOut()}
+              className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <LogOut className="w-3.5 h-3.5" />
               Se déconnecter
             </button>
           </div>
@@ -252,14 +422,22 @@ function MainApp() {
             ownerName: userProfile.displayName,
             ...input,
           });
+          const refs = await listUserShopRefs(userProfile.uid);
+          setUserShops(refs);
+          setUserProfile((prev) => (prev ? { ...prev, activeShopId: shopId } : prev));
           setShowCreateShopModal(false);
-          await bootstrapUser(firebaseUser!);
           await refreshActiveShop(userProfile.uid, shopId);
         }}
         onAcceptInvite={async (invite) => {
           await acceptShopInvite(invite, userProfile);
+          const [refs, invites] = await Promise.all([
+            listUserShopRefs(userProfile.uid),
+            listPendingInvitesForEmail(userProfile.email).catch(() => []),
+          ]);
+          setUserShops(refs);
+          setPendingInvites(invites);
+          setUserProfile((prev) => (prev ? { ...prev, activeShopId: invite.shopId } : prev));
           setShowCreateShopModal(false);
-          await bootstrapUser(firebaseUser!);
           await refreshActiveShop(userProfile.uid, invite.shopId);
         }}
       />

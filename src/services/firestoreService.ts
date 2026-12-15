@@ -239,29 +239,32 @@ export async function updateShopProfile(
 
 export async function listPendingInvitesForEmail(email: string): Promise<ShopInvite[]> {
   const path = 'invites';
+  const normalized = email.trim();
+  if (!normalized) return [];
   try {
     const q = query(
       collection(db, 'invites'),
-      where('email', '==', email.toLowerCase().trim()),
-      where('status', '==', 'pending'),
-      limit(20),
+      where('email', '==', normalized),
+      limit(25),
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        shopId: data.shopId,
-        shopName: data.shopName,
-        email: data.email,
-        displayName: data.displayName,
-        role: data.role,
-        permissions: data.permissions,
-        invitedByUid: data.invitedByUid,
-        status: data.status,
-        createdAt: toIsoString(data.createdAt),
-      };
-    });
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          shopId: data.shopId,
+          shopName: data.shopName,
+          email: data.email,
+          displayName: data.displayName,
+          role: data.role,
+          permissions: data.permissions,
+          invitedByUid: data.invitedByUid,
+          status: data.status,
+          createdAt: toIsoString(data.createdAt),
+        } as ShopInvite;
+      })
+      .filter((inv) => inv.status === 'pending');
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -476,8 +479,7 @@ export async function loadShopSnapshot(
             query(
               collection(db, 'invites'),
               where('invitedByUid', '==', currentUid),
-              where('shopId', '==', shopId),
-              limit(30),
+              limit(50),
             ),
           )
         : Promise.resolve(null),
@@ -512,21 +514,23 @@ export async function loadShopSnapshot(
           })
         : [member],
       invites: invitesSnap
-        ? invitesSnap.docs.map((d) => {
-            const x = d.data();
-            return {
-              id: d.id,
-              shopId: x.shopId,
-              shopName: x.shopName,
-              email: x.email,
-              displayName: x.displayName,
-              role: x.role,
-              permissions: x.permissions,
-              invitedByUid: x.invitedByUid,
-              status: x.status,
-              createdAt: toIsoString(x.createdAt),
-            };
-          })
+        ? invitesSnap.docs
+            .map((d) => {
+              const x = d.data();
+              return {
+                id: d.id,
+                shopId: x.shopId,
+                shopName: x.shopName,
+                email: x.email,
+                displayName: x.displayName,
+                role: x.role,
+                permissions: x.permissions,
+                invitedByUid: x.invitedByUid,
+                status: x.status,
+                createdAt: toIsoString(x.createdAt),
+              };
+            })
+            .filter((inv) => inv.shopId === shopId)
         : [],
       products: productsSnap.docs.map((d) => {
         const x = d.data();

@@ -52,6 +52,15 @@ export function AuthView({ onEnterDemo }: AuthViewProps) {
     if (msg.includes('auth/weak-password')) {
       return 'Le mot de passe doit contenir au moins 6 caractères.';
     }
+    if (msg.includes('auth/unauthorized-domain')) {
+      return "Ce domaine n'est pas encore autorisé dans Firebase Console (Authentication > Settings > Authorized domains). Ajoutez votre domaine Vercel puis réessayez.";
+    }
+    if (msg.includes('auth/network-request-failed')) {
+      return 'Connexion réseau impossible. Vérifiez votre connexion internet et réessayez.';
+    }
+    if (msg.includes('auth/too-many-requests')) {
+      return 'Trop de tentatives. Patientez quelques instants avant de réessayer.';
+    }
     if (msg.includes('auth/popup-closed-by-user')) {
       return 'La fenêtre de connexion Google a été fermée avant la fin.';
     }
