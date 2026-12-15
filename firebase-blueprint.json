@@ -1,0 +1,327 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privé de l'utilisateur authentifié et boutique active.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "activeShopId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserShopRef": {
+      "title": "UserShopRef",
+      "description": "Référence d'accès rapide aux boutiques dont l'utilisateur est membre.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "manager", "cashier", "stock_clerk"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "shopName", "role", "createdAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Configuration principale d'une boutique et paramètres de devise, fuseau et offre.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "activity": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "currency": { "type": "string", "enum": ["XOF"] },
+        "timezone": { "type": "string", "enum": ["Africa/Abidjan"] },
+        "language": { "type": "string", "enum": ["fr"] },
+        "planTier": { "type": "string", "enum": ["gratuit", "standard", "premium"] },
+        "allowNegativeStock": { "type": "boolean" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expenseCategories": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "activity", "currency", "timezone", "language", "planTier", "allowNegativeStock", "ownerUid", "expenseCategories", "createdAt", "updatedAt"]
+    },
+    "ShopMember": {
+      "title": "ShopMember",
+      "description": "Employé ou propriétaire rattaché à une boutique avec rôles et permissions granulaires.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "manager", "cashier", "stock_clerk"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "ShopInvite": {
+      "title": "ShopInvite",
+      "description": "Invitation en attente pour un employé par e-mail.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["manager", "cashier", "stock_clerk"] },
+        "permissions": { "type": "object" },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "shopName", "email", "displayName", "role", "permissions", "invitedByUid", "status", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Article en stock avec prix d'achat, prix de vente, unité et seuil d'alerte.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "sku": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "purchasePrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "alertThreshold": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sku", "category", "unit", "purchasePrice", "salePrice", "stockQty", "alertThreshold", "isActive", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Historique immuable de chaque entrée, sortie, ajustement ou vente de stock.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["in", "out", "adjustment", "sale", "sale_cancel", "purchase"] },
+        "quantityDelta": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "type", "quantityDelta", "previousQty", "newQty", "unitCost", "reason", "referenceId", "actorUid", "actorName", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Fiche client avec suivi du crédit en cours et volume d'achats.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "creditBalance": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "notes", "creditBalance", "totalSpent", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Fiche fournisseur avec suivi de la dette fournisseur.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "debtBalance": { "type": "number" },
+        "totalPurchased": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "notes", "debtBalance", "totalPurchased", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Transaction de caisse atomique avec paiements multiples, crédit éventuel et coût des marchandises.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "amountTendered": { "type": "number" },
+        "changeGiven": { "type": "number" },
+        "creditAmount": { "type": "number" },
+        "saleType": { "type": "string", "enum": ["cash", "credit"] },
+        "paymentMethod": { "type": "string", "enum": ["especes", "orange_money", "mtn_momo", "wave", "mixte", "credit"] },
+        "paymentBreakdown": { "type": "object" },
+        "status": { "type": "string", "enum": ["completed", "cancelled"] },
+        "cashierUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cancelledAt": { "type": "string", "maxLength": 60 },
+        "cancelledByUid": { "type": "string", "maxLength": 128 },
+        "cancelReason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "receiptNumber", "idempotencyKey", "customerId", "customerName", "items",
+        "subtotal", "discountAmount", "totalAmount", "totalCost", "amountPaid",
+        "amountTendered", "changeGiven", "creditAmount", "saleType", "paymentMethod",
+        "paymentBreakdown", "status", "cashierUid", "cashierName", "createdAt"
+      ]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Bon d'approvisionnement fournisseur avec frais annexes et dette éventuelle.",
+      "type": "object",
+      "properties": {
+        "referenceNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "extraFees": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "debtAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "paymentMethod": { "type": "string", "enum": ["especes", "orange_money", "mtn_momo", "wave", "credit"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referenceNumber", "supplierId", "supplierName", "items", "subtotal",
+        "extraFees", "totalAmount", "amountPaid", "debtAmount", "paymentStatus",
+        "paymentMethod", "notes", "actorUid", "actorName", "createdAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Dépense opérationnelle de la boutique (loyer, transport, électricité, salaire...).",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "paymentMethod": { "type": "string", "enum": ["especes", "orange_money", "mtn_momo", "wave"] },
+        "receiptRef": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "description", "amount", "expenseDate", "paymentMethod", "receiptRef", "actorUid", "actorName", "createdAt"]
+    },
+    "DebtPayment": {
+      "title": "DebtPayment",
+      "description": "Remboursement partiel ou complet d'un crédit client ou d'une dette fournisseur.",
+      "type": "object",
+      "properties": {
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["especes", "orange_money", "mtn_momo", "wave"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyType", "partyId", "partyName", "amount", "paymentMethod", "note", "actorUid", "actorName", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Journal immuable des opérations sensibles de la boutique.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "targetType", "targetId", "summary", "actorUid", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil utilisateur isolé (PII protégée)."
+    },
+    "/users/{userId}/shopRefs/{shopId}": {
+      "schema": { "$ref": "#/entities/UserShopRef" },
+      "description": "Liste des boutiques accessibles par l'utilisateur."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ShopInvite" },
+      "description": "Invitations d'employés en attente."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Métadonnées et paramètres de la boutique."
+    },
+    "/shops/{shopId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/ShopMember" },
+      "description": "Membres et permissions RBAC d'une boutique."
+    },
+    "/shops/{shopId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalogue produits et niveaux de stock de la boutique."
+    },
+    "/shops/{shopId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Journal des mouvements de stock."
+    },
+    "/shops/{shopId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Clients et créances de la boutique."
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Fournisseurs et dettes de la boutique."
+    },
+    "/shops/{shopId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Ventes et tickets de caisse."
+    },
+    "/shops/{shopId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Approvisionnements fournisseurs."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Dépenses opérationnelles."
+    },
+    "/shops/{shopId}/debtPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DebtPayment" },
+      "description": "Remboursements de créances et dettes."
+    },
+    "/shops/{shopId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Historique des opérations sensibles."
+    }
+  }
+}

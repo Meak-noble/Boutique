@@ -1,0 +1,8 @@
+{
+  "name": "M'Boutik",
+  "description": "Gestion complète de boutique, caisse, stocks, crédits clients, approvisionnements et comptabilité pour les commerces de proximité en Côte d'Ivoire.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
